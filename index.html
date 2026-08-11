@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Invitación</title>
+<style>
+  :root {
+    --bg: #fdfaf6;
+    --accent: #b98b73;
+    --text: #3a332e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Georgia', serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 24px 16px 48px;
+    text-align: center;
+  }
+  h1 {
+    font-size: 1.6rem;
+    font-weight: 400;
+    margin: 8px 0 20px;
+    letter-spacing: 0.5px;
+  }
+  .camera-wrap {
+    width: 100%;
+    max-width: 420px;
+    aspect-ratio: 3 / 4;
+    background: #000;
+    border-radius: 16px;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+  }
+  video, canvas, #preview-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  canvas, #preview-img { display: none; }
+  .controls {
+    display: flex;
+    gap: 12px;
+    margin-top: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  button, .file-btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    padding: 12px 20px;
+    border-radius: 30px;
+    font-size: 0.95rem;
+    cursor: pointer;
+    font-family: inherit;
+    transition: opacity 0.2s;
+  }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .secondary {
+    background: transparent;
+    color: var(--accent);
+    border: 1.5px solid var(--accent);
+  }
+  input[type="file"] { display: none; }
+  #status {
+    margin-top: 18px;
+    font-size: 0.9rem;
+    min-height: 1.2em;
+  }
+  #status.ok { color: #2e7d32; }
+  #status.err { color: #c62828; }
+</style>
+</head>
+<body>
+
+  <h1>¡Gracias por acompañarnos!</h1>
+
+  <div class="camera-wrap">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="canvas"></canvas>
+    <img id="preview-img" alt="Vista previa">
+  </div>
+
+  <div class="controls" id="live-controls">
+    <button id="btn-capture">📸 Tomar Foto</button>
+    <label class="file-btn" for="file-input">🖼️ Subir desde galería</label>
+    <button id="btn-flip" class="secondary">🔄 Voltear Cámara</button>
+  </div>
+
+  <div class="controls" id="preview-controls" style="display:none;">
+    <button id="btn-send">✅ Enviar foto</button>
+    <button id="btn-retake" class="secondary">↩️ Repetir</button>
+  </div>
+
+  <input type="file" id="file-input" accept="image/*">
+
+  <div id="status"></div>
+
+<script>
+  // 👉 Reemplaza esto con la URL /exec que te da tu implementación de Google Apps Script
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxzdy2vNR7Bt-mGo40fyXT-VAsWWsYcQUKShrBqiExWYEujKU3rGk8Wefl77BV1lhm89Q/exec";
+
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const previewImg = document.getElementById('preview-img');
+  const liveControls = document.getElementById('live-controls');
+  const previewControls = document.getElementById('preview-controls');
+  const statusEl = document.getElementById('status');
+  const fileInput = document.getElementById('file-input');
+
+  let currentStream = null;
+  let facingMode = 'environment'; // trasera por defecto
+  let capturedDataUrl = null;
+
+  async function startCamera() {
+    if (currentStream) {
+      currentStream.getTracks().forEach(t => t.stop());
+    }
+    try {
+      currentStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode },
+        audio: false
+      });
+      video.srcObject = currentStream;
+    } catch (err) {
+      setStatus('No se pudo acceder a la cámara. Puedes usar "Subir desde galería".', 'err');
+    }
+  }
+
+  function setStatus(msg, type) {
+    statusEl.textContent = msg;
+    statusEl.className = type || '';
+  }
+
+  function showPreview(dataUrl) {
+    capturedDataUrl = dataUrl;
+    previewImg.src = dataUrl;
+    previewImg.style.display = 'block';
+    video.style.display = 'none';
+    liveControls.style.display = 'none';
+    previewControls.style.display = 'flex';
+  }
+
+  function showLive() {
+    capturedDataUrl = null;
+    previewImg.style.display = 'none';
+    video.style.display = 'block';
+    liveControls.style.display = 'flex';
+    previewControls.style.display = 'none';
+    setStatus('');
+  }
+
+  document.getElementById('btn-capture').addEventListener('click', () => {
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    if (!w || !h) {
+      setStatus('La cámara aún no está lista, intenta de nuevo.', 'err');
+      return;
+    }
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, w, h);
+    showPreview(canvas.toDataURL('image/jpeg', 0.9));
+  });
+
+  document.getElementById('btn-flip').addEventListener('click', () => {
+    facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    startCamera();
+  });
+
+  document.getElementById('btn-retake').addEventListener('click', showLive);
+
+  fileInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => showPreview(ev.target.result);
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById('btn-send').addEventListener('click', sendPhoto);
+
+  async function sendPhoto() {
+    if (!capturedDataUrl) return;
+    if (SCRIPT_URL.indexOf('PEGA_AQUI') > -1) {
+      setStatus('Falta configurar la URL de Google Apps Script en el código.', 'err');
+      return;
+    }
+
+    setStatus('Enviando foto...', '');
+    document.getElementById('btn-send').disabled = true;
+
+    const commaIndex = capturedDataUrl.indexOf(',');
+    const mimeType = capturedDataUrl.substring(5, capturedDataUrl.indexOf(';'));
+    const base64Data = capturedDataUrl.substring(commaIndex + 1);
+
+    try {
+      // text/plain evita el preflight CORS de Apps Script
+      const res = await fetch(SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ image: base64Data, mimeType })
+      });
+
+      let result;
+      try {
+        result = await res.json();
+      } catch (parseErr) {
+        throw new Error('El servidor no devolvió una respuesta válida (revisa que la URL de Apps Script sea correcta y que la implementación sea "Cualquier usuario").');
+      }
+
+      if (!result.success) {
+        throw new Error(result.error || 'Error desconocido en el servidor.');
+      }
+
+      setStatus('¡Foto enviada, gracias por compartirla! 💛', 'ok');
+      setTimeout(showLive, 1800);
+    } catch (err) {
+      console.error(err);
+      setStatus('No se pudo guardar la foto: ' + err.message, 'err');
+    } finally {
+      document.getElementById('btn-send').disabled = false;
+    }
+  }
+
+  startCamera();
+</script>
+
+</body>
+</html>
